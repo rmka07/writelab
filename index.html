@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WriteLab – anonymous writing practice</title>
+<meta name="description" content="WriteLab: get a random topic, write for 10 minutes, publish anonymously, give and receive peer feedback, revise to Draft 2 and a Final version.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+
+<!-- ============ CONFIG: paste your Supabase details here ============ -->
+<script>
+window.WRITELAB = {
+  SUPABASE_URL: "https://hsqdlihxgizmroxmxqky.supabase.co",
+  SUPABASE_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhzcWRsaWh4Z2l6bXJveG14cWt5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMDMzOTEsImV4cCI6MjExMjU3OTM5MX0.6Rnz7fPVQpp5xgMDs16h49VYp7h9VUFHXyLNGuzFk-w",  // public anon key (safe in browser; RLS protects data)
+  MINUTES: 10,               // writing time per draft
+  MIN_WORDS: 20              // minimum words before publishing
+};
+</script>
+<!-- ================================================================== -->
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#fbfbff,#11112a);--card:light-dark(#ffffff,#1a1a3a);--soft:light-dark(#efeffc,#23234a);
+ --ink:light-dark(#1b1b3a,#ececff);--mute:light-dark(#5d5d7e,#a9a9cc);--line:light-dark(#dcdcf0,#33335e);
+ --brand:#3d3dd6;--brand2:light-dark(#2a2aa8,#8f8fff);--accent:#ff5a5f;--ok:light-dark(#0f7a4f,#5fd6a0);--warn:light-dark(#9a5b00,#ffc266)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;line-height:1.1;margin:0}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 18px}
+header{background:var(--brand);color:#fff}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding-block:14px}
+.logo{font:700 24px Outfit,sans-serif;display:flex;align-items:center;gap:8px;margin-right:auto;color:#fff;text-decoration:none}
+.logo svg{flex:none}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a{color:#fff;text-decoration:none;padding:10px 14px;border-radius:999px;font-weight:600;min-height:44px;display:inline-flex;align-items:center;gap:6px}
+nav a:hover{background:#ffffff22}
+nav a.on{background:#fff;color:var(--brand)}
+.me{font-size:14px;background:#ffffff1f;padding:6px 12px;border-radius:999px;white-space:nowrap}
+.me b{font-weight:600}
+.hero{padding:26px 0 34px}
+.hero h1{font-size:clamp(30px,5vw,46px);max-width:16ch}
+.hero p{max-width:60ch;opacity:.92;margin:10px 0 0}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:22px}
+.steps div{background:#ffffff1a;border-radius:14px;padding:12px 14px;font-size:14px}
+.steps b{display:block;font:600 16px Outfit,sans-serif}
+@media(max-width:700px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+main{padding:26px 0 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+.btn{border:0;border-radius:12px;padding:11px 18px;min-height:44px;font-weight:600;background:var(--brand);color:#fff}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:var(--soft);color:var(--ink)}
+.btn.hot{background:var(--accent);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed;filter:none}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.muted{color:var(--mute)}
+.small{font-size:14px}
+.chip{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--brand2)}
+.chip.final{background:light-dark(#dff5ea,#133a2a);color:var(--ok)}
+.chip.need{background:light-dark(#fff0e0,#3a2a10);color:var(--warn)}
+.topic{border-radius:18px;padding:24px;background:var(--soft);border-left:6px solid var(--accent)}
+.topic h2{font-size:clamp(24px,3.6vw,34px);margin:6px 0 10px}
+.topic p{margin:0;max-width:65ch}
+.timer{display:flex;align-items:center;gap:14px;margin:18px 0 10px}
+.clock{font:700 40px Outfit,sans-serif;font-variant-numeric:tabular-nums;min-width:4.2ch}
+.clock.low{color:var(--accent)}
+.bar{flex:1;height:10px;border-radius:99px;background:var(--soft);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--brand);transition:width 1s linear}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+textarea{width:100%;min-height:320px;border:2px solid var(--line);border-radius:14px;padding:16px;background:var(--card);font:18px/1.7 "Source Serif 4",Georgia,serif;resize:vertical}
+textarea:focus{border-color:var(--brand)}
+textarea[readonly]{background:var(--soft)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media(max-width:860px){.split{grid-template-columns:minmax(0,1fr)}}
+.feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.item{display:flex;flex-direction:column;gap:8px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;width:100%}
+.item:hover{border-color:var(--brand)}
+.item h3{font-size:19px}
+.item .snip{font:15px/1.55 "Source Serif 4",Georgia,serif;color:var(--mute);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.meta{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;color:var(--mute);align-items:center}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 16px}
+.tabs button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;min-height:40px;font-weight:600}
+.tabs button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.text{font:18px/1.75 "Source Serif 4",Georgia,serif;white-space:pre-wrap;overflow-wrap:anywhere}
+.progress{display:flex;gap:8px;margin:14px 0}
+.progress span{flex:1;text-align:center;font-size:13px;font-weight:600;padding:8px 4px;border-radius:10px;background:var(--soft);color:var(--mute)}
+.progress span.done{background:var(--brand);color:#fff}
+.progress span.fin{background:var(--ok);color:#fff}
+.fb{border-top:1px solid var(--line);padding:14px 0}
+.fb:first-child{border-top:0}
+.fb .who{font-weight:600;font-size:14px}
+.score{display:inline-flex;gap:4px;font-size:13px;margin-right:10px}
+.score b{color:var(--brand2)}
+label.l{display:block;font-weight:600;font-size:14px;margin:12px 0 6px}
+.pills{display:flex;gap:6px}
+.pills input{position:absolute;opacity:0;pointer-events:none}
+.pills label{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600;cursor:pointer}
+.pills input:checked+label{background:var(--brand);color:#fff;border-color:var(--brand)}
+.pills input:focus-visible+label{outline:3px solid var(--accent)}
+.fbin{width:100%;min-height:80px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);font-size:16px;resize:vertical}
+.note{border-radius:12px;padding:12px 14px;background:light-dark(#fff0e0,#3a2a10);color:light-dark(#6b3d00,#ffd8a0);font-size:14px}
+.ok{background:light-dark(#dff5ea,#133a2a);color:light-dark(#0b5a3a,#b7f0d4)}
+.code{font:700 clamp(22px,5vw,30px) Outfit,monospace;letter-spacing:.06em;background:var(--soft);border:2px dashed var(--brand);border-radius:12px;padding:12px 16px;margin:10px 0;text-align:center;user-select:all;overflow-wrap:anywhere}
+.codein{width:100%;max-width:320px;border:2px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;background:var(--card);font:600 18px Outfit,monospace;text-transform:uppercase;letter-spacing:.05em}
+.save{border:2px solid var(--accent);margin-bottom:14px}
+.empty{text-align:center;padding:40px 16px;color:var(--mute)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;z-index:9;max-width:90vw}
+.back{background:none;border:0;color:var(--brand2);font-weight:600;padding:8px 0;min-height:44px}
+.hide{display:none!important}
+.guide{font-size:14px}
+.guide li{margin:4px 0}
+footer{color:var(--mute);font-size:13px;text-align:center;padding:20px 0 40px}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap top">
+  <a class="logo" href="#write"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="5" width="20" height="24" rx="3" fill="#fff"/><path d="M8 12h10M8 17h10M8 22h6" stroke="#3d3dd6" stroke-width="2.4" stroke-linecap="round"/><path d="M20 22 28 6l2.5 1.3-8 16-3.3 2.2z" fill="#ff5a5f"/></svg>WriteLab</a>
+  <nav>
+   <a href="#write" data-v="write">Write</a>
+   <a href="#feed" data-v="feed">Class writing</a>
+   <a href="#mine" data-v="mine">My writing</a>
+  </nav>
+  <span class="me" id="me">Connecting…</span>
+ </div>
+ <div class="wrap hero" id="hero">
+  <h1>Write for 10 minutes. Improve it together.</h1>
+  <p>Get a random topic and write without stopping. Then publish it anonymously. Classmates and the teacher give feedback, and you revise until your Final version is done. Nobody sees real names, and everyone can both write and give feedback.</p>
+  <div class="steps">
+   <div><b>1 · Topic</b>A random topic appears</div>
+   <div><b>2 · Write</b>10 minutes on the clock</div>
+   <div><b>3 · Feedback</b>Read & review others</div>
+   <div><b>4 · Revise</b>Draft 2 → Final</div>
+  </div>
+ </div>
+</header>
+
+<main class="wrap">
+ <div id="banner"></div>
+ <section id="v-write"></section>
+ <section id="v-feed" class="hide"></section>
+ <section id="v-mine" class="hide"></section>
+ <section id="v-thread" class="hide"></section>
+</main>
+<footer class="wrap">WriteLab · anonymous writing practice for tertiary-level English · Be kind, be specific, be helpful.</footer>
+
+<script>
+{
+const C = window.WRITELAB, MIN = C.MINUTES || 10, MINW = C.MIN_WORDS || 20;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const words = t => (t.trim().match(/\S+/g) || []).length;
+const mem = {};
+const ls = {get(k,d){try{return JSON.parse(localStorage.getItem(k)) ?? d}catch{return k in mem ? JSON.parse(mem[k]) : d}}, set(k,v){mem[k]=JSON.stringify(v);try{localStorage.setItem(k,mem[k])}catch{}}, del(k){delete mem[k];try{localStorage.removeItem(k)}catch{}}};
+const uuid = () => crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {const r=Math.random()*16|0; return (c==='x'?r:(r&3|8)).toString(16)});
+const ago = iso => {const s=(Date.now()-new Date(iso))/1000; if(s<60)return'just now'; if(s<3600)return Math.floor(s/60)+' min ago'; if(s<86400)return Math.floor(s/3600)+' h ago'; return Math.floor(s/86400)+' d ago'};
+const toast = m => {const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),2800)};
+const vname = (v, fin) => fin ? 'Final' : 'Draft ' + v;
+
+/* ---------- Topic bank (tertiary level) ---------- */
+const TOPICS = [
+ ["Technology","Is social media making people less social?","Argue for or against this statement. Give at least two reasons and one real example."],
+ ["Technology","Should university exams allow the use of AI tools?","Take a clear position and explain how it would affect learning and fairness."],
+ ["Technology","Online classes vs. classroom learning","Compare the two. Which one helps students learn better, and why?"],
+ ["Technology","A world without smartphones for one week","Describe what would change in your daily life and what you would learn from it."],
+ ["Technology","Is artificial intelligence a threat or an opportunity for jobs?","Discuss both sides, then give your own conclusion."],
+ ["Education","Should university education be free for everyone?","Present your opinion with reasons, and respond to one possible counter-argument."],
+ ["Education","The most important skill university does not teach","Identify the skill, explain why it matters, and suggest how it could be taught."],
+ ["Education","Is learning English necessary for success today?","Discuss with examples from your country or experience."],
+ ["Education","Group work: helpful or harmful?","Explain the advantages and disadvantages of group assignments for students."],
+ ["Education","A teacher who changed the way you think","Write a reflective paragraph about this person and what you learned."],
+ ["Education","Should attendance be compulsory at university?","Argue your position with clear reasons and examples."],
+ ["Society","Why do young people leave their home towns?","Explain the main causes and suggest what could make them stay."],
+ ["Society","Is it better to live in a city or a village?","Compare the two and support your preference."],
+ ["Society","The role of family in a young person's career choice","Should families decide or only advise? Give your view."],
+ ["Society","Traffic congestion in big cities","Describe the problem and propose two practical solutions."],
+ ["Society","Should public places ban smoking completely?","Argue for or against, considering health and personal freedom."],
+ ["Society","Is fast fashion harming the world?","Explain the effects on people and the environment and what consumers can do."],
+ ["Environment","Climate change: whose responsibility is it?","Governments, companies or individuals? Argue who should act first."],
+ ["Environment","Plastic bags should be banned","Agree or disagree, with reasons and evidence."],
+ ["Environment","How can your university become greener?","Propose three realistic changes and explain their benefits."],
+ ["Environment","Floods and rising sea levels in South Asia","Describe the impact and suggest how communities can prepare."],
+ ["Health","Are students getting enough sleep?","Explain the causes of poor sleep and its effects on study."],
+ ["Health","Mental health should be discussed openly at university","Argue why, and suggest how universities can support students."],
+ ["Health","Fast food vs. home-cooked food","Compare them in terms of health, cost and lifestyle."],
+ ["Health","Should sports be compulsory for university students?","Give your opinion with supporting reasons."],
+ ["Culture","A festival that represents your culture","Describe it and explain what it shows about your community's values."],
+ ["Culture","Are traditional crafts dying?","Discuss the reasons and whether they should be protected."],
+ ["Culture","Is it important to read books in the digital age?","Argue your view with examples from your own reading."],
+ ["Culture","The influence of foreign films and series on young people","Discuss positive and negative effects."],
+ ["Work","Is it better to work for a company or start your own business?","Compare the two paths and choose one."],
+ ["Work","Should students have part-time jobs?","Discuss how part-time work affects study and personal growth."],
+ ["Work","What makes a good leader?","Define good leadership and give an example of a leader you admire."],
+ ["Work","Working from home: the future of work?","Discuss advantages, disadvantages and your prediction."],
+ ["Personal","A failure that taught you something important","Narrate the experience and reflect on the lesson."],
+ ["Personal","If you could change one thing about your country","Describe the change, why it matters, and how it could happen."],
+ ["Personal","Where do you see yourself in ten years?","Describe your goals and the steps you will take to reach them."],
+ ["Personal","Money or happiness: which matters more in choosing a career?","Take a position and support it."],
+ ["Personal","The best advice you have ever received","Explain the advice, who gave it, and how it helped you."],
+ ["Media","Can we trust the news we see online?","Discuss misinformation and how readers can check information."],
+ ["Media","Should influencers be responsible for what they promote?","Argue your position with examples."]
+].map(([category,title,prompt]) => ({category,title,prompt}));
+
+/* ---------- Anonymous alias from user id ---------- */
+const COLS=["Amber","Azure","Coral","Indigo","Jade","Lilac","Maple","Olive","Ruby","Saffron","Silver","Teal"];
+const ANIS=["Falcon","Heron","Otter","Panda","Lynx","Owl","Fox","Dolphin","Tiger","Koala","Swan","Gecko","Bison","Raven"];
+const aliasOf = id => {let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))>>>0;return `${COLS[h%COLS.length]} ${ANIS[(h>>>4)%ANIS.length]} ${10+(h>>>9)%90}`};
+
+/* ---------- Backends ---------- */
+async function supabaseBackend(){
+ const sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_KEY);
+ let {data:{session}} = await sb.auth.getSession();
+ if(!session){const r = await sb.auth.signInAnonymously(); if(r.error) throw r.error; session = r.data.session}
+ const uid = session.user.id;
+ const ck = r => {if(r.error) throw r.error; return r.data};
+ return {uid, demo:false,
+  list: async () => ck(await sb.from('writing_threads').select('id,owner_id,author_alias,topic_title,topic_category,status,created_at,updated_at,drafts(id,version_no,body,word_count,is_final,created_at,feedback(id,author_id))').order('updated_at',{ascending:false}).limit(300)),
+  get: async id => ck(await sb.from('writing_threads').select('*,drafts(*,feedback(*))').eq('id',id).single()),
+  create: async (t, body) => {
+   const th = ck(await sb.from('writing_threads').insert({...t, owner_id:uid}).select().single());
+   ck(await sb.from('drafts').insert({thread_id:th.id, version_no:1, body, word_count:words(body), is_final:false}));
+   return th.id;
+  },
+  addDraft: async (tid, v, body, fin) => {
+   ck(await sb.from('drafts').insert({thread_id:tid, version_no:v, body, word_count:words(body), is_final:fin}));
+   ck(await sb.from('writing_threads').update({status: fin?'final':'drafting', updated_at:new Date().toISOString()}).eq('id',tid));
+  },
+  addFeedback: async f => {ck(await sb.from('feedback').insert({...f, author_id:uid}))},
+  delFeedback: async id => {ck(await sb.from('feedback').delete().eq('id',id))},
+  newCode: async alias => ck(await sb.rpc('new_recovery_code', {p_alias: alias})),
+  recover: async code => ck(await sb.rpc('recover_account', {p_code: code}))
+ };
+}
+function demoBackend(){
+ let uid = ls.get('wl-demo-uid'); if(!uid){uid = uuid(); ls.set('wl-demo-uid', uid)}
+ const db = () => ls.get('wl-demo', {t:[],d:[],f:[]}), save = x => ls.set('wl-demo', x);
+ const nest = (x,t,full) => ({...t, drafts: x.d.filter(d=>d.thread_id===t.id).map(d=>({...d, feedback:x.f.filter(f=>f.draft_id===d.id)}))});
+ const now = () => new Date().toISOString(), id = () => uuid();
+ return {uid, demo:true,
+  list: async () => {const x=db(); return x.t.slice().sort((a,b)=>b.updated_at.localeCompare(a.updated_at)).map(t=>nest(x,t))},
+  get: async tid => {const x=db(); const t=x.t.find(t=>t.id===tid); if(!t) throw new Error('Not found'); return nest(x,t)},
+  create: async (t, body) => {const x=db(), tid=id(); x.t.push({...t,id:tid,owner_id:uid,status:'drafting',created_at:now(),updated_at:now()}); x.d.push({id:id(),thread_id:tid,version_no:1,body,word_count:words(body),is_final:false,created_at:now()}); save(x); return tid},
+  addDraft: async (tid,v,body,fin) => {const x=db(); x.d.push({id:id(),thread_id:tid,version_no:v,body,word_count:words(body),is_final:fin,created_at:now()}); const t=x.t.find(t=>t.id===tid); t.status=fin?'final':'drafting'; t.updated_at=now(); save(x)},
+  addFeedback: async f => {const x=db(); x.f.push({...f,id:id(),author_id:uid,created_at:now()}); const d=x.d.find(d=>d.id===f.draft_id); const t=x.t.find(t=>t.id===d.thread_id); t.updated_at=now(); save(x)},
+  delFeedback: async fid => {const x=db(); x.f=x.f.filter(f=>f.id!==fid); save(x)},
+  newCode: async alias => {const x=db(); x.c=(x.c||[]).filter(c=>c.owner!==uid); const r=uuid().replace(/-/g,'').toUpperCase(); const code=r.match(/.{4}/g).slice(0,4).join('-'); x.c.push({code:code.replace(/-/g,''),owner:uid,alias}); save(x); return code},
+  recover: async code => {const x=db(); const n=code.toUpperCase().replace(/[^A-Z0-9]/g,''); const r=(x.c||[]).find(c=>c.code===n); if(!r) throw new Error('That recovery code is not correct');
+   if(r.owner!==uid){x.t.forEach(t=>{if(t.owner_id===r.owner)t.owner_id=uid}); x.f.forEach(f=>{if(f.author_id===r.owner)f.author_id=uid}); x.c=x.c.filter(c=>c.owner!==uid); r.owner=uid; save(x)} return r.alias}
+ };
+}
+
+let API = null, ME = '', timerId = null;
+const myCode = () => ls.get('wl-code-'+API.uid, null);
+const makeCode = async () => {const c = await API.newCode(ME); ls.set('wl-code-'+API.uid, c); return c};
+const setMe = () => {ME = ls.get('wl-alias-'+API.uid, null) || aliasOf(API.uid); $('#me').innerHTML = `You are <b>${esc(ME)}</b>`};
+const copy = async t => {try{await navigator.clipboard.writeText(t); toast('Copied!')}catch{toast('Select the code and copy it manually.')}};
+const codeBox = c => `<div class="code" id="codetxt">${esc(c)}</div>`;
+const sortD = t => (t.drafts||[]).slice().sort((a,b)=>a.version_no-b.version_no);
+const latest = t => {const d=sortD(t); return d[d.length-1]};
+
+/* ---------- Routing ---------- */
+const views = ['write','feed','mine','thread'];
+function route(){
+ const h = location.hash.slice(1) || 'write';
+ const [v, arg] = h.startsWith('t-') ? ['thread', h.slice(2)] : [views.includes(h)?h:'write'];
+ views.forEach(x => $('#v-'+x).classList.toggle('hide', x!==v));
+ document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.v===v));
+ $('#hero').classList.toggle('hide', v!=='write');
+ if(!API) return;
+ if(v==='write') renderWrite();
+ if(v==='feed') renderFeed();
+ if(v==='mine') renderMine();
+ if(v==='thread') renderThread(arg);
+}
+addEventListener('hashchange', () => {window.scrollTo(0,0); route()});
+
+/* ---------- WRITE ---------- */
+// session: {mode:'new'|'revise', threadId, version, topic:{...}, body, endsAt|null}
+const getS = () => ls.get('wl-session', null), setS = s => ls.set('wl-session', s);
+function pickTopic(){const last=ls.get('wl-seen',[]); let pool=TOPICS.filter(t=>!last.includes(t.title)); if(!pool.length)pool=TOPICS; const t=pool[Math.floor(Math.random()*pool.length)]; ls.set('wl-seen',[...last,t.title].slice(-25)); return t}
+
+function renderWrite(){
+ clearInterval(timerId);
+ let s = getS();
+ if(!s){s = {mode:'new', topic: pickTopic(), body:'', endsAt:null}; setS(s)}
+ const el = $('#v-write');
+ const revising = s.mode==='revise';
+ const v = revising ? s.version : 1;
+ const started = !!s.endsAt;
+ el.innerHTML = `
+ <div class="split">
+  <div>
+   <div class="topic">
+    <span class="chip">${esc(s.topic.category||'Topic')}${revising?' · Revising → '+(v===3?'Final':'Draft '+v):''}</span>
+    <h2>${esc(s.topic.title)}</h2>
+    <p>${esc(s.topic.prompt)}</p>
+   </div>
+   ${!started ? `
+    <div class="row" style="margin-top:18px">
+     <button class="btn hot" id="start">Start ${MIN}-minute ${revising?'revision':'writing'}</button>
+     ${revising ? `<button class="btn ghost" id="cancel">Cancel revision</button>` : `<button class="btn ghost" id="shuffle">Give me another topic</button>`}
+    </div>
+    <p class="muted small">The timer starts when you press Start. Write continuously and don't worry about perfection. You'll get feedback and can improve it later.</p>`
+   : `
+    <div class="timer"><span class="clock" id="clock">--:--</span><div class="bar"><i id="barfill" style="width:100%"></i></div></div>
+    <textarea id="ta" placeholder="Start writing here…" aria-label="Your writing">${esc(s.body)}</textarea>
+    <div class="row" style="justify-content:space-between;margin-top:10px">
+     <span class="muted small"><b id="wc">0</b> words · autosaved on this device</span>
+     <div class="row">
+      ${revising && v<3 ? `<button class="btn ghost" id="pubDraft">Publish as Draft ${v}</button>` : ''}
+      ${revising ? `<button class="btn hot" id="pubFinal">Publish as Final ✓</button>` : `<button class="btn hot" id="pubDraft">Publish Draft 1</button>`}
+     </div>
+    </div>
+    <p id="timeup" class="note hide" style="margin-top:12px">Time's up! Read it once, then publish so others can give you feedback.</p>`}
+  </div>
+  <aside id="side"></aside>
+ </div>`;
+ renderSide(s);
+ if(!started){
+  $('#start').onclick = () => {s.endsAt = Date.now()+MIN*60000; setS(s); renderWrite(); $('#ta')?.focus()};
+  if($('#shuffle')) $('#shuffle').onclick = () => {s.topic = pickTopic(); setS(s); renderWrite()};
+  if($('#cancel')) $('#cancel').onclick = () => {ls.del('wl-session'); location.hash='#t-'+s.threadId};
+  return;
+ }
+ const ta = $('#ta'), wc = $('#wc');
+ const upd = () => {wc.textContent = words(ta.value); s.body = ta.value; setS(s)};
+ ta.oninput = upd; upd();
+ const tick = () => {
+  const left = Math.max(0, s.endsAt - Date.now()), sec = Math.ceil(left/1000);
+  $('#clock').textContent = String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
+  $('#clock').classList.toggle('low', sec<=60);
+  $('#barfill').style.width = (left/(MIN*600))+'%';
+  if(left<=0){clearInterval(timerId); ta.readOnly = true; $('#timeup').classList.remove('hide')}
+ };
+ tick(); timerId = setInterval(tick, 1000);
+ const publish = async fin => {
+  const body = ta.value.trim();
+  if(words(body) < MINW) return toast(`Write at least ${MINW} words first.`);
+  document.querySelectorAll('#v-write .btn').forEach(b=>b.disabled=true);
+  try{
+   let tid = s.threadId;
+   if(revising) await API.addDraft(tid, fin ? Math.max(v, 2) : v, body, fin);
+   else {
+    tid = await API.create({author_alias:ME, topic_title:s.topic.title, topic_prompt:s.topic.prompt, topic_category:s.topic.category||''}, body);
+    if(!myCode()) try{await makeCode(); ls.set('wl-code-new-'+API.uid, true)}catch{}
+   }
+   ls.del('wl-session'); clearInterval(timerId);
+   toast(fin ? 'Final version published. Well done! 🎉' : 'Published anonymously! Now give feedback to others.');
+   location.hash = '#t-'+tid;
+  }catch(e){toast('Could not publish: '+(e.message||e)); document.querySelectorAll('#v-write .btn').forEach(b=>b.disabled=false)}
+ };
+ if($('#pubDraft')) $('#pubDraft').onclick = () => publish(false);
+ if($('#pubFinal')) $('#pubFinal').onclick = () => publish(true);
+}
+
+async function renderSide(s){
+ const side = $('#side');
+ if(s.mode!=='revise'){
+  side.innerHTML = `<div class="card guide"><h3 style="font-size:19px">Writing checklist</h3>
+   <ul><li>Start with a clear topic sentence or position.</li><li>Give 2–3 supporting reasons.</li><li>Add at least one example.</li><li>Use linking words (however, therefore, for example).</li><li>End with a short conclusion.</li></ul>
+   <p class="muted small" style="margin:0">You'll publish as <b>${esc(ME)}</b>. Nobody can see who you are.</p></div>`;
+  return;
+ }
+ side.innerHTML = `<div class="card"><p class="muted">Loading feedback…</p></div>`;
+ try{
+  const t = await API.get(s.threadId), d = latest(t), fbs = (d.feedback||[]);
+  side.innerHTML = `<div class="card"><h3 style="font-size:19px">Feedback on ${vname(d.version_no,d.is_final)}</h3>
+   ${fbs.length ? fbs.map(fbHTML).join('') : '<p class="muted small">No feedback yet. You can still revise.</p>'}</div>`;
+ }catch(e){side.innerHTML=''}
+}
+
+/* ---------- FEED ---------- */
+let feedFilter = 'all', feedCache = null;
+async function renderFeed(){
+ const el = $('#v-feed');
+ if(!feedCache) el.innerHTML = `<p class="muted">Loading class writing…</p>`;
+ let list;
+ try{list = feedCache = await API.list()}catch(e){el.innerHTML = `<div class="note">Could not load: ${esc(e.message)}</div>`; return}
+ const fbc = t => sortD(t).reduce((n,d)=>n+(d.feedback||[]).length,0);
+ const latestFb = t => (latest(t)?.feedback||[]).length;
+ const f = {all:()=>true, need:t=>t.status!=='final'&&latestFb(t)<2&&t.owner_id!==API.uid, final:t=>t.status==='final'}[feedFilter];
+ const shown = list.filter(t=>latest(t)).filter(f);
+ el.innerHTML = `
+  <div class="row" style="justify-content:space-between;margin-bottom:8px">
+   <h2 style="font-size:30px">Class writing</h2>
+   <button class="btn ghost" id="refresh">Refresh</button>
+  </div>
+  <div class="tabs">
+   ${[['all','All ('+list.length+')'],['need','Needs feedback'],['final','Final versions']].map(([k,l])=>`<button data-f="${k}" class="${feedFilter===k?'on':''}">${l}</button>`).join('')}
+  </div>
+  ${shown.length ? `<div class="feed">${shown.map(t=>cardHTML(t, fbc(t))).join('')}</div>`
+   : `<div class="empty card">${feedFilter==='need'?'Nothing waiting for feedback right now. 🎉':'No writing here yet. Be the first. <a href="#write">Start writing</a>'}</div>`}`;
+ el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => {feedFilter=b.dataset.f; renderFeed()});
+ $('#refresh').onclick = () => renderFeed();
+ bindCards(el);
+}
+function cardHTML(t, nfb){
+ const d = latest(t), mine = t.owner_id===API.uid;
+ return `<button class="item" data-t="${esc(t.id)}">
+  <div class="meta"><span class="chip ${t.status==='final'?'final':''}">${t.status==='final'?'Final ✓':'Draft '+d.version_no}</span>${mine?'<span class="chip need">You</span>':''}<span>${esc(t.topic_category)}</span></div>
+  <h3>${esc(t.topic_title)}</h3>
+  <div class="snip">${esc(d.body)}</div>
+  <div class="meta"><span>✍ ${esc(t.author_alias)}</span><span>${d.word_count} words</span><span>💬 ${nfb}</span><span>${ago(t.updated_at)}</span></div>
+ </button>`;
+}
+const bindCards = el => el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => location.hash='#t-'+b.dataset.t);
+
+/* ---------- MINE ---------- */
+async function renderMine(){
+ const el = $('#v-mine');
+ el.innerHTML = `<p class="muted">Loading…</p>`;
+ let list; try{list = (await API.list()).filter(t=>t.owner_id===API.uid && latest(t))}catch(e){el.innerHTML=`<div class="note">${esc(e.message)}</div>`;return}
+ const s = getS();
+ const given = (feedCache||list);
+ el.innerHTML = `
+  <h2 style="font-size:30px;margin-bottom:6px">My writing</h2>
+  <p class="muted" style="margin-top:0">You are <b>${esc(ME)}</b>. This identity is saved in this browser. Use the same device and browser to come back to your drafts.</p>
+  ${s && s.endsAt ? `<div class="note ok" style="margin-bottom:14px">You have unfinished writing in progress. <a href="#write">Continue it</a></div>`:''}
+  ${list.length ? `<div class="feed">${list.map(t=>cardHTML(t, sortD(t).reduce((n,d)=>n+(d.feedback||[]).length,0))).join('')}</div>`
+   : `<div class="empty card">You haven't published anything yet. <a href="#write">Start your first 10-minute writing</a></div>`}
+  <div class="split" style="margin-top:22px;grid-template-columns:repeat(auto-fit,minmax(290px,1fr))">
+   <div class="card">
+    <h3 style="font-size:20px">🔑 My recovery code</h3>
+    ${myCode() ? `<p class="small" style="margin:6px 0 0">Use this code to get your writing back on another device or after clearing your browser. Keep it private.</p>
+      <div id="codewrap" class="hide">${codeBox(myCode())}</div>
+      <div class="row" style="margin-top:10px"><button class="btn ghost" id="showc">Show my code</button><button class="btn ghost" id="cpy2">Copy</button><button class="btn ghost" id="regen">Make a new code</button></div>
+      <p class="muted small" id="regenmsg" style="margin:8px 0 0">Lost or forgot your code? Make a new one here. The old code will stop working.</p>`
+    : `<p class="small" style="margin:6px 0 0">${list.length?'You don\'t have a code on this device yet.':'Your code is created automatically when you publish your first writing.'} Create one so you never lose your writing.</p>
+      <button class="btn" id="regen" style="margin-top:10px">Create my recovery code</button>`}
+   </div>
+   <form class="card" id="recform">
+    <h3 style="font-size:20px">Lost your writing?</h3>
+    <p class="small" style="margin:6px 0 10px">If you used WriteLab on another device or cleared your browser, enter your recovery code to bring back your writing and your anonymous name.</p>
+    <div class="row"><input class="codein" id="codein" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" aria-label="Recovery code" maxlength="24"><button class="btn">Restore</button></div>
+   </form>
+  </div>`;
+ bindCards(el);
+ if($('#showc')) $('#showc').onclick = () => {const w=$('#codewrap'); w.classList.toggle('hide'); $('#showc').textContent = w.classList.contains('hide')?'Show my code':'Hide code'};
+ if($('#cpy2')) $('#cpy2').onclick = () => copy(myCode());
+ $('#regen').onclick = async () => {
+  const b = $('#regen');
+  if(myCode() && b.dataset.sure!=='1'){b.dataset.sure='1'; b.textContent='Click again: old code stops working'; return}
+  b.disabled = true;
+  try{await makeCode(); ls.set('wl-code-new-'+API.uid,false); await renderMine(); $('#codewrap')?.classList.remove('hide'); if($('#showc')) $('#showc').textContent='Hide code'; toast('New recovery code created. Save it!')}
+  catch(e){toast('Could not create code: '+e.message); b.disabled=false}
+ };
+ $('#recform').onsubmit = async e => {
+  e.preventDefault();
+  const v = $('#codein').value.trim(); if(v.replace(/[^a-z0-9]/gi,'').length < 16) return toast('Enter the full 16-character code.');
+  const b = $('#recform .btn'); b.disabled = true;
+  try{
+   const alias = await API.recover(v);
+   ls.set('wl-alias-'+API.uid, alias); ls.set('wl-code-'+API.uid, v.toUpperCase().replace(/[^A-Z0-9]/g,'').match(/.{4}/g).join('-'));
+   setMe(); feedCache = null; toast('Welcome back, '+alias+'! Your writing is restored.'); renderMine();
+  }catch(err){toast(err.message||'That code did not work.'); b.disabled=false}
+ };
+}
+
+/* ---------- THREAD ---------- */
+let selV = {};
+function fbHTML(f){
+ const sc = [['Ideas',f.ideas],['Organisation',f.organisation],['Language',f.language]].filter(x=>x[1]);
+ return `<div class="fb">
+  <div class="row" style="justify-content:space-between"><span class="who">💬 ${esc(f.author_alias)}${f.author_id===API.uid?' (you)':''}</span><span class="muted small">${ago(f.created_at)}</span></div>
+  ${sc.length?`<div style="margin:4px 0">${sc.map(([k,v])=>`<span class="score">${k} <b>${v}/5</b></span>`).join('')}</div>`:''}
+  ${f.strength?`<p style="margin:6px 0"><b>👍 Works well:</b> ${esc(f.strength)}</p>`:''}
+  ${f.suggestion?`<p style="margin:6px 0"><b>🛠 To improve:</b> ${esc(f.suggestion)}</p>`:''}
+  ${f.author_id===API.uid?`<button class="back small" data-del="${esc(f.id)}">Delete my feedback</button>`:''}
+ </div>`;
+}
+async function renderThread(id){
+ const el = $('#v-thread');
+ el.innerHTML = `<p class="muted">Loading…</p>`;
+ let t; try{t = await API.get(id)}catch(e){el.innerHTML = `<div class="note">This writing could not be found.</div>`; return}
+ const ds = sortD(t), mine = t.owner_id===API.uid, fin = t.status==='final';
+ const cur = ds.find(d=>d.id===selV[id]) || ds[ds.length-1];
+ const fbs = (cur.feedback||[]).slice().sort((a,b)=>a.created_at.localeCompare(b.created_at));
+ const already = fbs.some(f=>f.author_id===API.uid);
+ const next = ds.length+1;
+ const steps = ds.map(d => `<span class="${d.is_final?'fin':'done'}">${d.is_final?'Final ✓':'Draft '+d.version_no}</span>`)
+   .concat(fin ? [] : (next<3 ? ['Draft '+next,'Final'] : ['Final']).map(l=>`<span>${l}</span>`)).join('');
+ const showNew = mine && ls.get('wl-code-new-'+API.uid, false) && myCode();
+ el.innerHTML = `
+  ${showNew ? `<div class="card save">
+   <h3 style="font-size:20px">🔑 Save your recovery code</h3>
+   <p class="small" style="margin:6px 0 0">You don't need a login. But if you clear your browser or switch to another phone or computer, this code brings your writing back. Take a screenshot or write it down. Don't share it with anyone.</p>
+   ${codeBox(myCode())}
+   <div class="row"><button class="btn ghost" id="cpy">Copy code</button><button class="btn" id="saved">I've saved it</button></div>
+   <p class="muted small" style="margin:8px 0 0">Forgot it later? Open <a href="#mine">My writing</a> on this device to see it again or make a new one.</p>
+  </div>` : ''}
+  <button class="back" id="goback">← Back</button>
+  <div class="split">
+   <div>
+    <div class="topic"><span class="chip">${esc(t.topic_category)}</span><h2>${esc(t.topic_title)}</h2><p>${esc(t.topic_prompt)}</p></div>
+    <div class="progress">${steps}</div>
+    <div class="meta" style="margin-bottom:6px"><span>✍ <b>${esc(t.author_alias)}</b>${mine?' (you)':''}</span><span>${cur.word_count} words</span><span>${ago(cur.created_at)}</span></div>
+    ${ds.length>1?`<div class="tabs">${ds.map(d=>`<button data-v="${esc(d.id)}" class="${d.id===cur.id?'on':''}">${vname(d.version_no,d.is_final)} · 💬${(d.feedback||[]).length}</button>`).join('')}</div>`:''}
+    <div class="card"><div class="text">${esc(cur.body)}</div></div>
+    ${mine && !fin ? `<div class="card" style="margin-top:14px;border-color:var(--brand)">
+      <h3 style="font-size:20px">Ready to improve it?</h3>
+      <p class="muted small">Read the feedback, then write your next version (another ${MIN} minutes). ${next<3?`You can publish it as Draft ${next} or go straight to Final.`:'This will be your Final version.'}</p>
+      <div class="row"><button class="btn hot" id="revise">Revise → ${next<3?'Draft '+next:'Final'}</button>
+      ${ds.length>=1?`<button class="btn ghost" id="markfinal">I'm happy, mark current as Final</button>`:''}</div></div>`:''}
+    ${fin ? `<div class="note ok" style="margin-top:14px">✓ Finally done. This is the writer's Final version.</div>`:''}
+   </div>
+   <aside>
+    <div class="card">
+     <h3 style="font-size:20px">Feedback on ${vname(cur.version_no,cur.is_final)}</h3>
+     ${fbs.length ? fbs.map(fbHTML).join('') : `<p class="muted small">No feedback yet.${mine?' Share the link with classmates or wait for others.':' Be the first to help!'}</p>`}
+    </div>
+    ${!mine && !already ? `<form class="card" id="fbform" style="margin-top:14px">
+     <h3 style="font-size:20px">Give anonymous feedback</h3>
+     <p class="muted small" style="margin:6px 0 0">You appear as <b>${esc(ME)}</b>. Rate from 1 (needs work) to 5 (excellent).</p>
+     ${[['ideas','Ideas & content'],['organisation','Organisation'],['language','Grammar & vocabulary']].map(([k,l])=>`
+      <label class="l">${l}</label><div class="pills">${[1,2,3,4,5].map(n=>`<input type="radio" name="${k}" id="${k}${n}" value="${n}"><label for="${k}${n}">${n}</label>`).join('')}</div>`).join('')}
+     <label class="l" for="fs">What works well?</label><textarea class="fbin" id="fs" maxlength="2000" placeholder="e.g. Your opening sentence clearly states your opinion."></textarea>
+     <label class="l" for="fg">One thing to improve</label><textarea class="fbin" id="fg" maxlength="2000" placeholder="e.g. Add a real example to support your second reason."></textarea>
+     <button class="btn" style="margin-top:12px;width:100%">Send feedback</button>
+    </form>` : ''}
+    ${!mine && already ? `<p class="muted small" style="margin-top:10px">You've given feedback on this version. Thank you!</p>`:''}
+   </aside>
+  </div>`;
+ if(showNew){$('#cpy').onclick = () => copy(myCode()); $('#saved').onclick = () => {ls.del('wl-code-new-'+API.uid); renderThread(id)}}
+ $('#goback').onclick =() => history.length>1 ? history.back() : (location.hash='#feed');
+ el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {selV[id]=b.dataset.v; renderThread(id)});
+ el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {try{await API.delFeedback(b.dataset.del); renderThread(id)}catch(e){toast(e.message)}});
+ if($('#revise')) $('#revise').onclick = () => {
+  const cs = getS(); if(cs && cs.endsAt && cs.body && !(cs.mode==='revise'&&cs.threadId===id)) return toast('Finish or publish your current writing first.');
+  setS({mode:'revise', threadId:id, version:next, topic:{title:t.topic_title, prompt:t.topic_prompt, category:t.topic_category}, body:ds[ds.length-1].body, endsAt:null});
+  location.hash = '#write';
+ };
+ if($('#markfinal')) $('#markfinal').onclick = async () => {
+  const b=$('#markfinal'); if(b.dataset.sure!=='1'){b.dataset.sure='1'; b.textContent='Click again to confirm Final'; return}
+  b.disabled = true;
+  try{await API.addDraft(id, Math.min(next,3), ds[ds.length-1].body, true); toast('Marked as Final. Finally done! 🎉'); renderThread(id)}catch(e){toast(e.message); b.disabled=false}
+ };
+ const form = $('#fbform');
+ if(form) form.onsubmit = async e => {
+  e.preventDefault();
+  const g = k => +(form.querySelector(`input[name=${k}]:checked`)?.value) || null;
+  const f = {draft_id:cur.id, author_alias:ME, ideas:g('ideas'), organisation:g('organisation'), language:g('language'), strength:$('#fs').value.trim(), suggestion:$('#fg').value.trim()};
+  if(!f.strength && !f.suggestion) return toast('Write at least one comment, please.');
+  form.querySelector('.btn').disabled = true;
+  try{await API.addFeedback(f); toast('Feedback sent anonymously. Thank you!'); renderThread(id)}catch(e){toast('Could not send: '+e.message); form.querySelector('.btn').disabled=false}
+ };
+}
+
+/* ---------- Start ---------- */
+(async () => {
+ route();
+ try{
+  API = (C.SUPABASE_URL && C.SUPABASE_KEY && window.supabase) ? await supabaseBackend() : demoBackend();
+ }catch(e){
+  $('#me').textContent = 'Offline';
+  $('#banner').innerHTML = `<div class="note" style="margin-bottom:16px">Could not connect: ${esc(e.message||e)}. Check that anonymous sign-ins are enabled in Supabase.</div>`;
+  return;
+ }
+ setMe();
+ if(API.demo) $('#banner').innerHTML = `<div class="note" style="margin-bottom:16px">Demo mode: no database connected yet, so writing is saved only in this browser. Add your Supabase URL and key at the top of index.html to share with the class.</div>`;
+ route();
+ setInterval(() => {if(location.hash==='#feed' && document.visibilityState==='visible') renderFeed()}, 30000);
+})();
+}
+</script>
+</body>
+</html>
