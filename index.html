@@ -57,6 +57,7 @@ main{padding:26px 0 60px}
 .btn:hover{filter:brightness(1.08)}
 .btn.ghost{background:var(--soft);color:var(--ink)}
 .btn.hot{background:var(--accent);color:#fff}
+.btn.danger{color:light-dark(#b3261e,#ff8a80)}
 .btn:disabled{opacity:.45;cursor:not-allowed;filter:none}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .muted{color:var(--mute)}
@@ -233,6 +234,11 @@ async function supabaseBackend(){
   },
   addFeedback: async f => {ck(await sb.from('feedback').insert({...f, author_id:uid}))},
   delFeedback: async id => {ck(await sb.from('feedback').delete().eq('id',id))},
+  delThread: async tid => {ck(await sb.from('writing_threads').delete().eq('id',tid).eq('owner_id',uid))},
+  delDraft: async (tid, did) => {
+   ck(await sb.from('drafts').delete().eq('id',did));
+   ck(await sb.from('writing_threads').update({status:'drafting', updated_at:new Date().toISOString()}).eq('id',tid));
+  },
   newCode: async alias => ck(await sb.rpc('new_recovery_code', {p_alias: alias})),
   recover: async code => ck(await sb.rpc('recover_account', {p_code: code}))
  };
@@ -249,6 +255,8 @@ function demoBackend(){
   addDraft: async (tid,v,body,fin) => {const x=db(); x.d.push({id:id(),thread_id:tid,version_no:v,body,word_count:words(body),is_final:fin,created_at:now()}); const t=x.t.find(t=>t.id===tid); t.status=fin?'final':'drafting'; t.updated_at=now(); save(x)},
   addFeedback: async f => {const x=db(); x.f.push({...f,id:id(),author_id:uid,created_at:now()}); const d=x.d.find(d=>d.id===f.draft_id); const t=x.t.find(t=>t.id===d.thread_id); t.updated_at=now(); save(x)},
   delFeedback: async fid => {const x=db(); x.f=x.f.filter(f=>f.id!==fid); save(x)},
+  delThread: async tid => {const x=db(); const ds=x.d.filter(d=>d.thread_id===tid).map(d=>d.id); x.f=x.f.filter(f=>!ds.includes(f.draft_id)); x.d=x.d.filter(d=>d.thread_id!==tid); x.t=x.t.filter(t=>t.id!==tid); save(x)},
+  delDraft: async (tid, did) => {const x=db(); x.f=x.f.filter(f=>f.draft_id!==did); x.d=x.d.filter(d=>d.id!==did); const t=x.t.find(t=>t.id===tid); t.status='drafting'; t.updated_at=now(); save(x)},
   newCode: async alias => {const x=db(); x.c=(x.c||[]).filter(c=>c.owner!==uid); const r=uuid().replace(/-/g,'').toUpperCase(); const code=r.match(/.{4}/g).slice(0,4).join('-'); x.c.push({code:code.replace(/-/g,''),owner:uid,alias}); save(x); return code},
   recover: async code => {const x=db(); const n=code.toUpperCase().replace(/[^A-Z0-9]/g,''); const r=(x.c||[]).find(c=>c.code===n); if(!r) throw new Error('That recovery code is not correct');
    if(r.owner!==uid){x.t.forEach(t=>{if(t.owner_id===r.owner)t.owner_id=uid}); x.f.forEach(f=>{if(f.author_id===r.owner)f.author_id=uid}); x.c=x.c.filter(c=>c.owner!==uid); r.owner=uid; save(x)} return r.alias}
@@ -508,6 +516,10 @@ async function renderThread(id){
       <div class="row"><button class="btn hot" id="revise">Revise → ${next<3?'Draft '+next:'Final'}</button>
       ${ds.length>=1?`<button class="btn ghost" id="markfinal">I'm happy, mark current as Final</button>`:''}</div></div>`:''}
     ${fin ? `<div class="note ok" style="margin-top:14px">✓ Finally done. This is the writer's Final version.</div>`:''}
+    ${mine ? `<div class="row" style="margin-top:14px">
+      ${ds.length>1 && cur.id===ds[ds.length-1].id ? `<button class="btn ghost danger" id="delDraft">🗑 Delete ${vname(cur.version_no,cur.is_final)}</button>`:''}
+      <button class="btn ghost danger" id="delThread">🗑 Delete this whole writing</button>
+     </div>`:''}
    </div>
    <aside>
     <div class="card">
@@ -540,6 +552,17 @@ async function renderThread(id){
   b.disabled = true;
   try{await API.addDraft(id, Math.min(next,3), ds[ds.length-1].body, true); toast('Marked as Final. Finally done! 🎉'); renderThread(id)}catch(e){toast(e.message); b.disabled=false}
  };
+ const sure = (b, msg) => {if(b.dataset.sure==='1') return true; b.dataset.sure='1'; b.textContent=msg; setTimeout(()=>{if(b.isConnected){b.dataset.sure='';b.textContent=b.dataset.label}},5000); return false};
+ if($('#delDraft')) {const b=$('#delDraft'); b.dataset.label=b.textContent; b.onclick = async () => {
+  if(!sure(b, 'Click again to delete '+vname(cur.version_no,cur.is_final)+' and its feedback')) return;
+  b.disabled = true;
+  try{await API.delDraft(id, cur.id); delete selV[id]; const s=getS(); if(s&&s.threadId===id) ls.del('wl-session'); feedCache=null; toast(vname(cur.version_no,cur.is_final)+' deleted.'); renderThread(id)}catch(e){toast('Could not delete: '+e.message); b.disabled=false}
+ }}
+ if($('#delThread')) {const b=$('#delThread'); b.dataset.label=b.textContent; b.onclick = async () => {
+  if(!sure(b, 'Click again: delete all drafts and feedback forever')) return;
+  b.disabled = true;
+  try{await API.delThread(id); const s=getS(); if(s&&s.threadId===id) ls.del('wl-session'); feedCache=null; toast('Your writing was deleted.'); location.hash='#mine'}catch(e){toast('Could not delete: '+e.message); b.disabled=false}
+ }}
  const form = $('#fbform');
  if(form) form.onsubmit = async e => {
   e.preventDefault();
